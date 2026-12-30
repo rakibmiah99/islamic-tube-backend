@@ -1,7 +1,55 @@
-POST http://127.0.0.1:8000/api/user/login
+POST http://127.0.0.1:8000/api/user/register
+Accept: application/json
 Content-Type: application/json
 
 {
-    "email": "usawayn@example.com",
-    "password": "password"
+    "name": "Rahim",
+    "phone": "01712345678",
+    "password": "password1"
 }
+
+###
+
+POST http://127.0.0.1:8000/api/user/login
+Accept: application/json
+Content-Type: application/json
+
+{
+    "phone": "01712345678",
+    "password": "password1"
+}
+
+###
+
+# The code is written to storage/logs/laravel.log until an SMS gateway is connected.
+POST http://127.0.0.1:8000/api/user/password/forgot
+Accept: application/json
+Content-Type: application/json
+
+{
+    "phone": "01712345678"
+}
+
+###
+
+POST http://127.0.0.1:8000/api/user/password/reset
+Accept: application/json
+Content-Type: application/json
+
+{
+    "phone": "01712345678",
+    "code": "000000",
+    "password": "password2"
+}
+
+###
+
+GET http://127.0.0.1:8000/api/user/me
+Accept: application/json
+Authorization: Bearer TOKEN
+
+###
+
+POST http://127.0.0.1:8000/api/user/logout
+Accept: application/json
+Authorization: Bearer TOKEN

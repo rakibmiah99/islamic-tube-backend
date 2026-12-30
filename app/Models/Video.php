@@ -6,11 +6,44 @@ use App\Utils\Helper;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Facades\DB;
 
 class Video extends Model
 {
     use HasFactory;
 
+    /**
+     * Videos the app may show.
+     */
+    public function scopeVisible(Builder $query): Builder
+    {
+        return $query->where('videos.is_hidden', false);
+    }
+
+    public function category(): BelongsTo
+    {
+        return $this->belongsTo(Category::class);
+    }
+
+    public function youtubePlayLists()
+    {
+        return $this->belongsToMany(YoutubePlayList::class, 'youtube_play_list_video');
+    }
+
+    /**
+     * Delete the video together with every row that points at it.
+     */
+    public function deleteWithRelated(): void
+    {
+        DB::transaction(function () {
+            foreach ([VideoTags::class, UserPlayListVideo::class, Comment::class, VideoReaction::class, VideoWatchCount::class, UserVideoWatchHistory::class] as $model) {
+                $model::where('video_id', $this->id)->delete();
+            }
+
+            $this->delete();
+        });
+    }
 
     public function scopeWatchControl(Builder $query): Builder
     {
@@ -26,12 +59,10 @@ class Video extends Model
         return $query->whereNotIn('id', $video_ids);
     }
 
-
     public function watch_counts()
     {
         return $this->hasMany(VideoWatchCount::class);
     }
-
 
     public function likes()
     {
@@ -48,7 +79,6 @@ class Video extends Model
         return $this->hasMany(VideoReaction::class)->where('reaction', 'd');
     }
 
-
     public function comments()
     {
         return $this->hasMany(Comment::class)->orderBy('id', 'desc');
@@ -59,29 +89,26 @@ class Video extends Model
         return $this->belongsToMany(Tag::class, 'video_tags', 'video_id', 'tag_id', 'id', 'id')->select('tags.id', 'tags.name');
     }
 
-
     public static function relatedVideosData($tag_ids, $skip_video_id, $offset = 0, $limit = 15)
     {
-        $videos = Video::watchControl()->withSum('watch_counts', 'watch_count')
-        ->where('id', '!=', $skip_video_id)
-        ->whereHas('tags', function ($query) use ($tag_ids) {
-            $query->whereIn('tags.id', $tag_ids);
-        })->limit($limit)->offset($offset)->get();
-
+        $videos = Video::visible()->watchControl()->withSum('watch_counts', 'watch_count')
+            ->where('id', '!=', $skip_video_id)
+            ->whereHas('tags', function ($query) use ($tag_ids) {
+                $query->whereIn('tags.id', $tag_ids);
+            })->orderBy('id')->limit($limit)->offset($offset)->get();
 
         return [
             'data' => $videos,
-            'token' => self::RelatedVideoTokenPack($tag_ids,$limit + $offset, $skip_video_id),
+            'token' => self::RelatedVideoTokenPack($tag_ids, $limit + $offset, $skip_video_id),
         ];
     }
 
-
-    static public function RelatedVideoTokenPack($tag_ids, $next_offset = 0, $video_id)
+    public static function RelatedVideoTokenPack($tag_ids, $next_offset, $video_id)
     {
         $tags = json_encode($tag_ids);
-        $meta_data = $tags . "@" . $next_offset."@".$video_id;
-        //make token
-        $token =  Helper::OpenSSLEncrypt($meta_data);
+        $meta_data = $tags.'@'.$next_offset.'@'.$video_id;
+        // make token
+        $token = Helper::OpenSSLEncrypt($meta_data);
 
         // Replace /  with `--`
         $token = str_replace('/', '--', $token);
@@ -89,63 +116,61 @@ class Video extends Model
         return $token;
     }
 
-    //generate token for next load related videos
-    static public function RelatedVideoTokenUnPack($token)
+    // generate token for next load related videos
+    public static function RelatedVideoTokenUnPack($token)
     {
         // replace -- with for base form of token/
         $token = str_replace('--', '/', $token);
 
-
         $token = Helper::OpenSSLDecrypt($token);
-        $meta_data = explode("@", $token);
-        return (object)[
+        $meta_data = explode('@', $token);
+
+        return (object) [
             'tags' => json_decode($meta_data[0]),
-            'next_offset' => (integer)$meta_data[1],
-            'video_id' => (integer)$meta_data[2],
+            'next_offset' => (int) $meta_data[1],
+            'video_id' => (int) $meta_data[2],
         ];
     }
 
-    //decrypt token for next load related videos
-    static function LoadMoreCommentPack($video_id, $offset = 0)
+    // decrypt token for next load related videos
+    public static function LoadMoreCommentPack($video_id, $offset = 0)
     {
         $limit = 15;
         $next_offset = $limit + $offset;
 
-        $meta_data = $video_id . "@" . $next_offset."@".$limit;
-        //make token
-        $token =  Helper::OpenSSLEncrypt($meta_data);
+        $meta_data = $video_id.'@'.$next_offset.'@'.$limit;
+        // make token
+        $token = Helper::OpenSSLEncrypt($meta_data);
 
         // Replace /  with `--`
         return $token = str_replace('/', '--', $token);
     }
 
-
-    //encrypt token for next load comments
-    static function LoadMoreCommentUnPack($token)
+    // encrypt token for next load comments
+    public static function LoadMoreCommentUnPack($token)
     {
         $token = str_replace('--', '/', $token);
 
-
         $token = Helper::OpenSSLDecrypt($token);
-        $meta_data = explode("@", $token);
-        return (object)[
+        $meta_data = explode('@', $token);
+
+        return (object) [
             'video_id' => json_decode($meta_data[0]),
-            'next_offset' => (integer)$meta_data[1],
-            'limit' => (integer)$meta_data[2],
+            'next_offset' => (int) $meta_data[1],
+            'limit' => (int) $meta_data[2],
         ];
     }
 
-    //decrypt token for next load related videos
-    static function LoadMoreSearchPack($text, $offset = 0)
+    // decrypt token for next load related videos
+    public static function LoadMoreSearchPack($text, $offset = 0)
     {
         $limit = 15;
         $next_offset = $limit + $offset;
 
-        $meta_data = $text . "@" . $next_offset."@".$limit;
+        $meta_data = $text.'@'.$next_offset.'@'.$limit;
 
-
-        //make token
-        $token =  Helper::OpenSSLEncrypt($meta_data);
+        // make token
+        $token = Helper::OpenSSLEncrypt($meta_data);
 
         // Replace /  with `bikar`
         $token = str_replace('/', 'bikar', $token);
@@ -154,23 +179,20 @@ class Video extends Model
 
     }
 
-
-    //encrypt token for next load comments
-    static function LoadMoreSearchUnPack($token)
+    // encrypt token for next load comments
+    public static function LoadMoreSearchUnPack($token)
     {
         $token = str_replace('sulp', '+', $token);
         $token = str_replace('bikar', '/', $token);
 
         $token = Helper::OpenSSLDecrypt($token);
 
+        $meta_data = explode('@', $token);
 
-
-        $meta_data = explode("@", $token);
-
-        return (object)[
+        return (object) [
             'text' => $meta_data[0],
-            'next_offset' => (integer)$meta_data[1],
-            'limit' => (integer)$meta_data[2],
+            'next_offset' => (int) $meta_data[1],
+            'limit' => (int) $meta_data[2],
         ];
     }
 }

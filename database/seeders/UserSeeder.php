@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\User;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class UserSeeder extends Seeder
@@ -17,9 +16,8 @@ class UserSeeder extends Seeder
             $users = User::factory()->count(50)->make()->each(function ($user) {
                 $user->save();
             });
-        }
-        catch (\Exception $e) {
-            //skip errors
+        } catch (\Exception $e) {
+            // skip errors
         }
     }
 }

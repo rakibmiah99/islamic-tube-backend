@@ -5,7 +5,6 @@ namespace Database\Seeders;
 use App\Models\Comment;
 use App\Models\User;
 use App\Models\Video;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class CommentSeeder extends Seeder
@@ -22,11 +21,10 @@ class CommentSeeder extends Seeder
                     Comment::insert([
                         'video_id' => $video_id,
                         'user_id' => fake()->randomElement(User::pluck('id')->toArray()),
-                        'body' => fake()->sentence()
+                        'body' => fake()->sentence(),
                     ]);
-                }
-                catch (\Exception $e) {
-                    //skip error
+                } catch (\Exception $e) {
+                    // skip error
                 }
             }
         }

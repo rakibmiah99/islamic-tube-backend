@@ -17,7 +17,8 @@ class CommentResource extends JsonResource
         return [
             'id' => $this->id,
             'body' => $this->body,
-            'user' => UserResource::make($this->user)
+            'user' => UserResource::make($this->user),
+            'is_mine' => (int) $this->user_id === auth('sanctum')->id(),
         ];
     }
 }

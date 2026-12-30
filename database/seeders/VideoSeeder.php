@@ -3,7 +3,6 @@
 namespace Database\Seeders;
 
 use App\Models\Video;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class VideoSeeder extends Seeder
@@ -18,10 +17,9 @@ class VideoSeeder extends Seeder
             $videos->each(function ($video) {
                 $video->save();
             });
-        }
-        catch (\Exception $exception){
-//            dd($exception->getMessage());
-            //skip error
+        } catch (\Exception $exception) {
+            //            dd($exception->getMessage());
+            // skip error
         }
     }
 }

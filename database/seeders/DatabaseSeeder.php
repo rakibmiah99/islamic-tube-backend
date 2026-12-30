@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\Tag;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Artisan;
 
@@ -13,9 +12,10 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-//        Artisan::call('migrate:fresh');
+        //        Artisan::call('migrate:fresh');
+        $this->call(AdminSeeder::class);
         $this->call(UserSeeder::class);
-//        $this->call(VideoSeeder::class);
+        //        $this->call(VideoSeeder::class);
         $this->call(YoutubeSeeder::class);
         $this->call(TagSeeder::class);
         $this->call(VideoTagSeeder::class);

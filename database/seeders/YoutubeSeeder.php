@@ -2,9 +2,9 @@
 
 namespace Database\Seeders;
 
-use App\Http\Controllers\YoutubeApiController;
 use App\Models\YoutubeChannel;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\YoutubePlayList;
+use App\Utils\YoutubeImporter;
 use Illuminate\Database\Seeder;
 
 class YoutubeSeeder extends Seeder
@@ -16,15 +16,15 @@ class YoutubeSeeder extends Seeder
     {
         $channels = [
             [
-                'name' => "Rose TV",
-                'channel_id' => "UCmzT7IffenKCFiqcJkyU7oQ",
-            ]
+                'name' => 'Rose TV',
+                'channel_id' => 'UCmzT7IffenKCFiqcJkyU7oQ',
+            ],
         ];
 
         YoutubeChannel::insert($channels);
 
-        $youtube_controller = new YoutubeApiController();
-        $youtube_controller->run();
-        $youtube_controller->runPlayList();
+        $youtube = new YoutubeImporter;
+        YoutubeChannel::where('is_finished', false)->get()->each(fn (YoutubeChannel $channel) => $youtube->importPlaylists($channel));
+        YoutubePlayList::where('is_finished', false)->get()->each(fn (YoutubePlayList $playlist) => $youtube->importVideos($playlist));
     }
 }

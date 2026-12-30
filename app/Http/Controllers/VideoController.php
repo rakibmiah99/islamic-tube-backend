@@ -3,9 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\VideoCommentRequest;
+use App\Http\Requests\VideoFeedRequest;
 use App\Http\Resources\CommentResource;
+use App\Http\Resources\FeedVideoResource;
 use App\Http\Resources\VideoDetailsResource;
 use App\Http\Resources\VideoResource;
+use App\Models\Category;
 use App\Models\Comment;
 use App\Models\UserVideoWatchHistory;
 use App\Models\UserWatchControl;
@@ -13,6 +16,7 @@ use App\Models\Video;
 use App\Models\VideoReaction;
 use App\Models\VideoWatchCount;
 use App\Utils\Helper;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class VideoController extends Controller
@@ -20,19 +24,17 @@ class VideoController extends Controller
     public function allVideos(Request $request)
     {
 
-
         $limit = $request->input('limit', 24);
         $offset = $request->input('offset', 0);
 
-
-        $videos = Video::watchControl()->withSum('watch_counts', 'watch_count')
+        $videos = Video::visible()->watchControl()->withSum('watch_counts', 'watch_count')
+            ->orderBy('id')
             ->limit($limit)
             ->offset($offset)
             ->get();
 
-
-        /*এটি পরবর্তিতে প্রজেক্ট পাবলিশ এর আগে কিউ তে রান করাটা প্রয়োজন*/
-        try{
+        /* এটি পরবর্তিতে প্রজেক্ট পাবলিশ এর আগে কিউ তে রান করাটা প্রয়োজন */
+        try {
             $video_ids = $videos->pluck('id')->toArray();
             $date = date('Y-m-d');
             $ip = $request->ip();
@@ -45,14 +47,13 @@ class VideoController extends Controller
                 'watch_date' => $date,
                 'user_agent' => $user_agent,
             ]);
+        } catch (\Exception $exception) {
+            //            dd($exception->getMessage());
         }
-        catch (\Exception $exception){
-//            dd($exception->getMessage());
-        }
-
 
         $next_load = $offset + $limit;
         $next_load_url = route('all-videos', ['offset' => $next_load]);
+
         return Helper::ApiResponse('', [
             'next_load' => $next_load_url,
             'query' => [
@@ -62,6 +63,31 @@ class VideoController extends Controller
 
             ],
             'data' => VideoResource::collection($videos),
+        ]);
+    }
+
+    /**
+     * The app's feed, newest first. Unlike allVideos() it does not skip videos
+     * the visitor has already been shown, so categories and reloads stay complete.
+     */
+    public function feed(VideoFeedRequest $request): JsonResponse
+    {
+        $query = Video::visible()->with('category')->withSum('watch_counts', 'watch_count');
+
+        if ($slug = $request->validated('category')) {
+            $category = Category::where('slug', $slug)->firstOrFail();
+            $query->whereIn('category_id', $category->selfAndDescendantIds());
+        }
+
+        if ($search = $request->validated('search')) {
+            $query->whereLike('title', '%'.$search.'%');
+        }
+
+        $videos = $query->orderByDesc('published_at')->orderByDesc('id')->simplePaginate(24);
+
+        return Helper::ApiResponse('', [
+            'data' => FeedVideoResource::collection($videos->items()),
+            'next_page' => $videos->hasMorePages() ? $videos->currentPage() + 1 : null,
         ]);
     }
 
@@ -76,42 +102,38 @@ class VideoController extends Controller
             $text = $meta_data->text;
             $limit = $meta_data->limit;
             $offset = $meta_data->next_offset;
-        }
-        catch (\Exception $e) {
-            //skip unpack error
+        } catch (\Exception $e) {
+            // skip unpack error
         }
 
-        $videos = Video::where('title', 'like', '%' . $text . '%')->withSum('watch_counts', 'watch_count');
+        $videos = Video::visible()->whereLike('title', '%'.$text.'%')->withSum('watch_counts', 'watch_count');
         $total_data = $videos->count('id');
 
-        $videos = $videos->limit($limit)->offset($offset)->get();
-
+        $videos = $videos->orderBy('id')->limit($limit)->offset($offset)->get();
 
         return Helper::ApiResponse('', [
-            'next_load_token' => $videos->count() == 0 ? false :  Video::LoadMoreSearchPack($text, $offset),
+            'next_load_token' => $videos->count() == 0 ? false : Video::LoadMoreSearchPack($text, $offset),
             'total_data' => $total_data,
             'data' => VideoResource::collection($videos),
         ]);
     }
 
-
-    function videoDetail($slug)
+    public function videoDetail($slug)
     {
 
         $ip = request()->ip();
         $date = date('Y-m-d');
 
-        $video = Video::where('slug', $slug)
+        $video = Video::visible()->where('slug', $slug)
             ->withSum('watch_counts', 'watch_count')
             ->withCount('likes')
             ->withCount('comments')
             ->firstOrFail();
 
+        /* এটি পরবর্তিতে প্রজেক্ট পাবলিশ এর আগে কিউ তে রান করাটা প্রয়োজন */
+        try {
 
-        /*এটি পরবর্তিতে প্রজেক্ট পাবলিশ এর আগে কিউ তে রান করাটা প্রয়োজন*/
-        try{
-
-            //control watch count
+            // control watch count
             $watchRecord = VideoWatchCount::firstOrCreate(
                 ['video_id' => $video->id, 'ip' => $ip, 'watch_date' => $date],
                 ['watch_count' => 0]
@@ -119,28 +141,27 @@ class VideoController extends Controller
 
             $watchRecord->increment('watch_count');
 
-            //save in history
-            if (Helper::CheckUser()){
+            // save in history
+            if (Helper::CheckUser()) {
                 UserVideoWatchHistory::updateOrCreate(
                     ['user_id' => Helper::GetUserID(), 'video_id' => $video->id],
                     ['watched_at' => date('Y-m-d H:i:s')]
                 );
             }
 
+        } catch (\Exception $exception) {
+            report($exception);
         }
-        catch (\Exception $exception){
-            dd($exception->getMessage());
-        }
-
 
         $video_details = VideoDetailsResource::make($video);
+
         return Helper::ApiResponse('', $video_details);
     }
 
-    function moreRelatedVideos($token)
+    public function moreRelatedVideos($token)
     {
         $meta_data = Video::RelatedVideoTokenUnPack($token);
-        $related_videos_data =Video::relatedVideosData(
+        $related_videos_data = Video::relatedVideosData(
             tag_ids: $meta_data->tags,
             skip_video_id: $meta_data->video_id,
             offset: $meta_data->next_offset,
@@ -153,10 +174,13 @@ class VideoController extends Controller
         return Helper::ApiResponse('', $data);
     }
 
-    function loadMoreComment($token)
+    public function loadMoreComment($token)
     {
         $meta_data = Video::LoadMoreCommentUnPack($token);
+        Video::visible()->findOrFail($meta_data->video_id);
+
         $comments = Comment::where('video_id', $meta_data->video_id)
+            ->orderByDesc('id')
             ->skip($meta_data->next_offset)
             ->take($meta_data->limit)
             ->get();
@@ -167,11 +191,10 @@ class VideoController extends Controller
         ]);
     }
 
-
-    function comment($slug, VideoCommentRequest $request)
+    public function comment($slug, VideoCommentRequest $request)
     {
 
-        $video_query = Video::where('slug', $slug)->select('id');
+        $video_query = Video::visible()->where('slug', $slug)->select('id');
         $video = $video_query->firstOrFail();
 
         $video_id = $video->id;
@@ -183,16 +206,39 @@ class VideoController extends Controller
             'body' => $body,
         ]);
 
-        $comment =  CommentResource::make($comment);
+        $comment = CommentResource::make($comment);
+
         return Helper::ApiResponse('Comment created!', [
             'comment' => $comment,
-            'total_comment' => $video->comments()->count('id')
+            'total_comment' => $video->comments()->count('id'),
+        ]);
+    }
+
+    public function updateComment($slug, $id, VideoCommentRequest $request)
+    {
+        $video = Video::visible()->where('slug', $slug)->firstOrFail();
+        $comment = $video->comments()->where('user_id', auth()->id())->findOrFail($id);
+        $comment->update(['body' => $request->validated('body')]);
+
+        return Helper::ApiResponse('Comment updated!', [
+            'comment' => CommentResource::make($comment),
+            'total_comment' => $video->comments()->count('id'),
+        ]);
+    }
+
+    public function deleteComment($slug, $id)
+    {
+        $video = Video::visible()->where('slug', $slug)->firstOrFail();
+        $video->comments()->where('user_id', auth()->id())->findOrFail($id)->delete();
+
+        return Helper::ApiResponse('Comment deleted!', [
+            'total_comment' => $video->comments()->count('id'),
         ]);
     }
 
     public function like($slug)
     {
-        $query = Video::where('slug', $slug)->withCount('likes');
+        $query = Video::visible()->where('slug', $slug)->withCount('likes');
 
         $video = $query->firstOrFail();
         $video_id = $video->id;
@@ -202,7 +248,7 @@ class VideoController extends Controller
         $video_reaction_query = VideoReaction::where($condition);
         $video_reaction = $video_reaction_query->first();
         $reaction = 'l'; // l = like
-        if($video_reaction && $video_reaction?->reaction == 'l'){
+        if ($video_reaction && $video_reaction?->reaction == 'l') {
             $reaction = 'n'; // n = none
         }
 
@@ -214,9 +260,10 @@ class VideoController extends Controller
             'video_likes_count' => $query->first()->likes_count,
         ]);
     }
+
     public function dislike($slug)
     {
-        $query = Video::where('slug', $slug)->withCount('likes');
+        $query = Video::visible()->where('slug', $slug)->withCount('likes');
 
         $video = $query->firstOrFail();
         $video_id = $video->id;
@@ -226,7 +273,7 @@ class VideoController extends Controller
         $video_reaction_query = VideoReaction::where($condition);
         $video_reaction = $video_reaction_query->first();
         $reaction = 'd'; // l = like
-        if($video_reaction && $video_reaction?->reaction == 'd'){
+        if ($video_reaction && $video_reaction?->reaction == 'd') {
             $reaction = 'n'; // n = none
         }
 
@@ -238,6 +285,4 @@ class VideoController extends Controller
             'video_likes_count' => $query->first()->likes_count,
         ]);
     }
-
-
 }

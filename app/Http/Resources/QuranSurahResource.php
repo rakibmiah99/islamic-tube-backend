@@ -21,7 +21,7 @@ class QuranSurahResource extends JsonResource
             'revelation_type' => $this->revelation_type,
             'name_in_ar' => $this->name_in_ar,
             'name_in_bn' => $this->name_in_bn,
-            'translate_in_bn' => $this->translate_in_bn
+            'translate_in_bn' => $this->translate_in_bn,
         ];
     }
 }

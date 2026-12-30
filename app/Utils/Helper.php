@@ -4,7 +4,7 @@ namespace App\Utils;
 
 class Helper
 {
-    static function ApiResponse($message, $data = null, $statusCode = 200, $success = true)
+    public static function ApiResponse($message, $data = null, $statusCode = 200, $success = true)
     {
         return response()->json([
             'status' => $success ? 'success' : 'error',
@@ -13,40 +13,39 @@ class Helper
         ], $statusCode);
     }
 
-    public static function GetImage($path){
-        return env("APP_URL").$path;
+    public static function GetImage($path)
+    {
+        return config('app.url').$path;
     }
 
-
-    public static function FileUpload($request_key, $path){
-        $uploadPath = env("APP_ENV") == "local" ? public_path($path) : base_path($path);
-        if ($file = request()->file($request_key)){
-            $filename = uniqid() . '.' . $file->getClientOriginalExtension();
+    public static function FileUpload($request_key, $path)
+    {
+        $uploadPath = app()->isLocal() ? public_path($path) : base_path($path);
+        if ($file = request()->file($request_key)) {
+            $filename = uniqid().'.'.$file->getClientOriginalExtension();
             $file->move($uploadPath, $filename);
 
             // Save the file path in the database
-            $photoPath = request()->root()."/$path/" . $filename;
+            $photoPath = request()->root()."/$path/".$filename;
+
             return $photoPath;
-        }
-        else{
+        } else {
             return false;
         }
     }
 
-
-
-    public static function RemoveFile($path){
-        if($path){
-            try{
+    public static function RemoveFile($path)
+    {
+        if ($path) {
+            try {
                 $path = explode(request()->root(), $path);
                 $path = $path[1];
-            }
-            catch(\Exception $e){
+            } catch (\Exception $e) {
                 $path = null;
             }
         }
 
-        $filePath = env("APP_ENV") == "local" ? public_path($path) : base_path($path);
+        $filePath = app()->isLocal() ? public_path($path) : base_path($path);
 
         // Delete the file from the server
         if ($path && file_exists($filePath)) {
@@ -55,17 +54,16 @@ class Helper
 
     }
 
-    static public function ReadMarkdownFile($path)
+    public static function ReadMarkdownFile($path)
     {
-        if(env("APP_FOR") == "pwr"){
+        if (config('app.for') == 'pwr') {
             $path = 'markdown/pwr/'.$path;
-        }
-        else{
+        } else {
             $path = 'markdown/'.$path;
         }
         $markdownFile = resource_path($path);
         // Check if the file exists
-        if (!file_exists($markdownFile)) {
+        if (! file_exists($markdownFile)) {
             abort(404, 'Markdown file not found');
         }
 
@@ -73,20 +71,19 @@ class Helper
         return $markdownContent = file_get_contents($markdownFile);
     }
 
-    static public function API_URL()
+    public static function API_URL()
     {
-        if(env("APP_FOR") == "pwr"){
+        if (config('app.for') == 'pwr') {
             return 'https://api.programmingwithrakib.com';
-        }
-        else{
+        } else {
             return 'https://practice-api.sakibul-islam.xyz';
         }
     }
 
-    static public function OpenSSLEncrypt($data)
+    public static function OpenSSLEncrypt($data)
     {
-        $key = env('CUSTOM_ENCRYPTION_KEY'); // Custom key (can be stored in .env)
-        $cipher = "aes-256-cbc";  // Cipher method (AES-256-CBC is commonly used)
+        $key = config('services.encryption.key'); // Custom key (can be stored in .env)
+        $cipher = 'aes-256-cbc';  // Cipher method (AES-256-CBC is commonly used)
 
         $iv = substr(hash('sha256', $key), 0, 16); // Initialization Vector (16 bytes)
 
@@ -98,8 +95,8 @@ class Helper
 
     public static function OpenSSLDecrypt($encryptedData)
     {
-        $key = env('CUSTOM_ENCRYPTION_KEY'); // Custom key
-        $cipher = "aes-256-cbc";
+        $key = config('services.encryption.key'); // Custom key
+        $cipher = 'aes-256-cbc';
 
         $iv = substr(hash('sha256', $key), 0, 16);  // Initialization Vector (16 bytes)
 
@@ -108,7 +105,6 @@ class Helper
 
         return $decrypted;
     }
-
 
     public static function GetUser()
     {
@@ -124,5 +120,4 @@ class Helper
     {
         return auth('sanctum')->check();
     }
-
 }
