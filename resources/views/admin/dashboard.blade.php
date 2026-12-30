@@ -49,7 +49,7 @@
                                     <td>{{ $video->id }}</td>
                                     <td>{{ str($video->title)->limit(70) }}</td>
                                     <td>{{ $video->provider }}</td>
-                                    <td>{{ number_format((int) $video->watch_counts_sum_watch_count) }}</td>
+                                    <td>{{ number_format((int) $video->views_count) }}</td>
                                     <td>{{ $video->published_at }}</td>
                                 </tr>
                             @empty

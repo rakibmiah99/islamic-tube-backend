@@ -28,7 +28,7 @@ class VideoController extends Controller
         $categories = Category::tree();
         $filter = $request->string('category')->value();
         $search = $request->string('search')->trim()->value();
-        $query = Video::withSum('watch_counts', 'watch_count')->latest('id');
+        $query = Video::latest('id');
 
         if ($search !== '') {
             $query->whereLike('title', "%{$search}%");

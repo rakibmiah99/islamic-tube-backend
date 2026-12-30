@@ -78,7 +78,7 @@ it('does not let a user add videos to another users playlist', function () {
 
 it('reports watch counts for the videos in a playlist', function () {
     $playlist = UserPlayList::create(['user_id' => $this->user->id, 'name' => 'One']);
-    $this->video->watch_counts()->forceCreate(['watch_date' => now(), 'watch_count' => 3, 'ip' => '127.0.0.1']);
+    $this->video->forceFill(['views_count' => 3])->save();
     $this->postJson('/api/user/playlist/add-video', ['playlist_id' => $playlist->id, 'video_id' => $this->video->id])->assertOk();
 
     $this->postJson("/api/user/playlist/{$playlist->id}/get-video")->assertJsonPath('data.videos.0.watch_count', 3);

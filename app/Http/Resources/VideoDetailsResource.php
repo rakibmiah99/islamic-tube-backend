@@ -27,7 +27,7 @@ class VideoDetailsResource extends JsonResource
             'video_id' => $this->video_id,
             'provider' => $this->provider,
             'published_at' => $this->published_at,
-            'watch_count' => (int) $this->watch_counts_sum_watch_count,
+            'watch_count' => (int) $this->views_count,
             'likes_count' => (int) $this->likes_count,
             'comments_count' => (int) $this->comments_count,
             'like' => $this->user_reaction?->reaction == 'l',

@@ -58,6 +58,8 @@ class YoutubeController extends Controller
 
         $model = YoutubeChannel::firstOrCreate(['channel_id' => $channel['channel_id']], ['name' => $channel['name']]);
 
+        $this->refreshLook($model);
+
         return back()->with('success', $model->wasRecentlyCreated
             ? "{$model->name} added."
             : "{$model->name} is already in the list.");
@@ -83,7 +85,21 @@ class YoutubeController extends Controller
             return back()->with('error', $e->getMessage());
         }
 
+        $this->refreshLook($channel);
+
         return back()->with('success', "{$added} new playlist(s) found for {$channel->name}.");
+    }
+
+    /**
+     * The picture and banner are extras, so failing to get them stops nothing.
+     */
+    private function refreshLook(YoutubeChannel $channel): void
+    {
+        try {
+            $this->youtube->refreshChannel($channel);
+        } catch (RuntimeException $e) {
+            report($e);
+        }
     }
 
     public function importPlaylist(VideoCategoryRequest $request, YoutubePlayList $playlist): RedirectResponse

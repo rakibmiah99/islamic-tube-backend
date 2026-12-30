@@ -36,6 +36,28 @@ class YoutubeImporter
     }
 
     /**
+     * Store how the channel currently looks on YouTube.
+     */
+    public function refreshChannel(YoutubeChannel $channel): void
+    {
+        $item = $this->request('channels', ['id' => $channel->channel_id, 'part' => 'snippet,brandingSettings'])['items'][0] ?? null;
+
+        if (! $item) {
+            throw new RuntimeException('YouTube no longer has this channel.');
+        }
+
+        $banner = $item['brandingSettings']['image']['bannerExternalUrl'] ?? null;
+
+        $channel->update([
+            'name' => $item['snippet']['title'],
+            'description' => $item['snippet']['description'] ?? null,
+            'thumbnail' => $item['snippet']['thumbnails']['medium']['url'] ?? null,
+            // The bare address serves a small image; this asks for a wide one.
+            'banner' => $banner ? $banner.'=w1280' : null,
+        ]);
+    }
+
+    /**
      * What YouTube currently says about one video, or null when it is gone or private.
      *
      * @return array<string, string|null>|null
@@ -122,6 +144,7 @@ class YoutubeImporter
 
                 if ($storedIds->isNotEmpty()) {
                     $playlist->videos()->syncWithoutDetaching($storedIds);
+                    $stored->clone()->whereNull('youtube_channel_id')->update(['youtube_channel_id' => $playlist->youtube_channel_id]);
 
                     if ($categoryId) {
                         $categorised += $stored
@@ -136,7 +159,7 @@ class YoutubeImporter
 
                 $slug = $this->freeSlug($video['title'], $video['video_id']);
 
-                $id = Video::insertGetId([...$video, 'slug' => $slug, 'category_id' => $categoryId, 'created_at' => now(), 'updated_at' => now()]);
+                $id = Video::insertGetId([...$video, 'youtube_channel_id' => $playlist->youtube_channel_id, 'slug' => $slug, 'category_id' => $categoryId, 'created_at' => now(), 'updated_at' => now()]);
                 $playlist->videos()->attach($id);
                 $added++;
             }
@@ -180,6 +203,7 @@ class YoutubeImporter
             'provider' => 'youtube',
             'published_at' => date('Y-m-d H:i:s', strtotime($this->videoSnippet($videoId)['publishedAt'])),
             'category_id' => $categoryId,
+            'youtube_channel_id' => YoutubeChannel::where('channel_id', $this->videoSnippet($videoId)['channelId'] ?? null)->value('id'),
         ])->save();
 
         return ['video' => $video, 'created' => true];

@@ -13,13 +13,21 @@ class VideoWatchCountSeeder extends Seeder
      */
     public function run(): void
     {
+        $videoIds = Video::pluck('id')->all();
+
         for ($i = 1; $i <= 500; $i++) {
+            $videoId = fake()->randomElement($videoIds);
+            $ip = fake()->ipv4();
+            $views = fake()->randomDigit();
+
             VideoWatchCount::insert([
-                'video_id' => fake()->randomElement(Video::pluck('id')->toArray()),
-                'ip' => fake()->ipv4(),
+                'video_id' => $videoId,
+                'viewer' => $ip,
+                'ip' => $ip,
                 'watch_date' => fake()->date(),
-                'watch_count' => fake()->randomDigit(),
+                'watch_count' => $views,
             ]);
+            Video::whereKey($videoId)->increment('views_count', $views);
         }
     }
 }

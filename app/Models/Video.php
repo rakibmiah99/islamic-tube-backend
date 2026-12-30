@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 class Video extends Model
@@ -24,6 +25,11 @@ class Video extends Model
     public function category(): BelongsTo
     {
         return $this->belongsTo(Category::class);
+    }
+
+    public function channel(): BelongsTo
+    {
+        return $this->belongsTo(YoutubeChannel::class, 'youtube_channel_id');
     }
 
     public function youtubePlayLists()
@@ -45,18 +51,62 @@ class Video extends Model
         });
     }
 
+    /**
+     * Count a view of this video, once a day for each viewer: the user when
+     * logged in, otherwise the IP address. Also notes it in the user's history.
+     */
+    public function recordView(?int $userId, string $ip): void
+    {
+        $viewer = $userId ? "user:{$userId}" : $ip;
+
+        DB::transaction(function () use ($viewer, $ip) {
+            // The unique index turns a repeat view into no row at all.
+            $isNew = VideoWatchCount::insertOrIgnore([
+                'video_id' => $this->id,
+                'viewer' => $viewer,
+                'ip' => $ip,
+                'watch_date' => now()->toDateString(),
+                'watch_count' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            if ($isNew) {
+                // Not through Eloquent: a view is not an edit of the video.
+                DB::table('videos')->where('id', $this->id)->increment('views_count');
+            }
+        });
+
+        if ($userId) {
+            UserVideoWatchHistory::updateOrCreate(
+                ['user_id' => $userId, 'video_id' => $this->id],
+                ['watched_at' => now()]
+            );
+        }
+    }
+
+    /**
+     * Leave out videos this IP address has already been shown.
+     */
     public function scopeWatchControl(Builder $query): Builder
     {
-        $video_ids = UserWatchControl::where('ip_address', request()->ip())
-            ->pluck('video_ids')->map(function ($ids) {
-                return json_decode($ids);
-            })
-            ->flatten()
-            ->unique()
-            ->values()
-            ->all();
+        $ip = request()->ip();
 
-        return $query->whereNotIn('id', $video_ids);
+        return $query->whereNotExists(fn (QueryBuilder $shown) => $shown->from('shown_videos')
+            ->whereColumn('shown_videos.video_id', 'videos.id')
+            ->where('shown_videos.ip_address', $ip));
+    }
+
+    /**
+     * Note that an IP address has been shown these videos.
+     *
+     * @param  array<int, int>  $videoIds
+     */
+    public static function markShown(string $ip, array $videoIds): void
+    {
+        DB::table('shown_videos')->insertOrIgnore(
+            array_map(fn (int $videoId) => ['ip_address' => $ip, 'video_id' => $videoId], $videoIds)
+        );
     }
 
     public function watch_counts()
@@ -91,7 +141,7 @@ class Video extends Model
 
     public static function relatedVideosData($tag_ids, $skip_video_id, $offset = 0, $limit = 15)
     {
-        $videos = Video::visible()->watchControl()->withSum('watch_counts', 'watch_count')
+        $videos = Video::visible()->watchControl()
             ->where('id', '!=', $skip_video_id)
             ->whereHas('tags', function ($query) use ($tag_ids) {
                 $query->whereIn('tags.id', $tag_ids);

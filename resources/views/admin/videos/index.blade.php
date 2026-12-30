@@ -102,7 +102,7 @@
                                     @include('admin.partials.category-select', ['selected' => $video->category_id === null ? null : (int) $video->category_id, 'autoSubmit' => true])
                                 </form>
                             </td>
-                            <td>{{ number_format((int) $video->watch_counts_sum_watch_count) }}</td>
+                            <td>{{ number_format((int) $video->views_count) }}</td>
                             <td class="text-nowrap">{{ $video->published_at }}</td>
                             <td>@include('admin.videos.actions')</td>
                         </tr>

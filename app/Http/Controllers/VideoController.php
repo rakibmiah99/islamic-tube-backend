@@ -10,11 +10,9 @@ use App\Http\Resources\VideoDetailsResource;
 use App\Http\Resources\VideoResource;
 use App\Models\Category;
 use App\Models\Comment;
-use App\Models\UserVideoWatchHistory;
-use App\Models\UserWatchControl;
+use App\Models\UserPlayListVideo;
 use App\Models\Video;
 use App\Models\VideoReaction;
-use App\Models\VideoWatchCount;
 use App\Utils\Helper;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,29 +25,15 @@ class VideoController extends Controller
         $limit = $request->input('limit', 24);
         $offset = $request->input('offset', 0);
 
-        $videos = Video::visible()->watchControl()->withSum('watch_counts', 'watch_count')
+        $videos = Video::visible()->watchControl()
             ->orderBy('id')
             ->limit($limit)
             ->offset($offset)
             ->get();
 
-        /* এটি পরবর্তিতে প্রজেক্ট পাবলিশ এর আগে কিউ তে রান করাটা প্রয়োজন */
-        try {
-            $video_ids = $videos->pluck('id')->toArray();
-            $date = date('Y-m-d');
-            $ip = $request->ip();
-            $user_id = Helper::GetUserID();
-            $user_agent = $request->header('User-Agent');
-            UserWatchControl::insert([
-                'user_id' => $user_id,
-                'video_ids' => json_encode($video_ids),
-                'ip_address' => $ip,
-                'watch_date' => $date,
-                'user_agent' => $user_agent,
-            ]);
-        } catch (\Exception $exception) {
-            //            dd($exception->getMessage());
-        }
+        $ip = $request->ip();
+        $videoIds = $videos->pluck('id')->all();
+        defer(fn () => Video::markShown($ip, $videoIds));
 
         $next_load = $offset + $limit;
         $next_load_url = route('all-videos', ['offset' => $next_load]);
@@ -72,7 +56,7 @@ class VideoController extends Controller
      */
     public function feed(VideoFeedRequest $request): JsonResponse
     {
-        $query = Video::visible()->with('category')->withSum('watch_counts', 'watch_count');
+        $query = Video::visible()->with(['category', 'channel']);
 
         if ($slug = $request->validated('category')) {
             $category = Category::where('slug', $slug)->firstOrFail();
@@ -106,7 +90,7 @@ class VideoController extends Controller
             // skip unpack error
         }
 
-        $videos = Video::visible()->whereLike('title', '%'.$text.'%')->withSum('watch_counts', 'watch_count');
+        $videos = Video::visible()->whereLike('title', '%'.$text.'%');
         $total_data = $videos->count('id');
 
         $videos = $videos->orderBy('id')->limit($limit)->offset($offset)->get();
@@ -120,38 +104,12 @@ class VideoController extends Controller
 
     public function videoDetail($slug)
     {
-
-        $ip = request()->ip();
-        $date = date('Y-m-d');
-
         $video = Video::visible()->where('slug', $slug)
-            ->withSum('watch_counts', 'watch_count')
             ->withCount('likes')
             ->withCount('comments')
             ->firstOrFail();
 
-        /* এটি পরবর্তিতে প্রজেক্ট পাবলিশ এর আগে কিউ তে রান করাটা প্রয়োজন */
-        try {
-
-            // control watch count
-            $watchRecord = VideoWatchCount::firstOrCreate(
-                ['video_id' => $video->id, 'ip' => $ip, 'watch_date' => $date],
-                ['watch_count' => 0]
-            );
-
-            $watchRecord->increment('watch_count');
-
-            // save in history
-            if (Helper::CheckUser()) {
-                UserVideoWatchHistory::updateOrCreate(
-                    ['user_id' => Helper::GetUserID(), 'video_id' => $video->id],
-                    ['watched_at' => date('Y-m-d H:i:s')]
-                );
-            }
-
-        } catch (\Exception $exception) {
-            report($exception);
-        }
+        $this->countView($video);
 
         $video_details = VideoDetailsResource::make($video);
 
@@ -236,53 +194,81 @@ class VideoController extends Controller
         ]);
     }
 
-    public function like($slug)
+    /**
+     * Sent by the app once a video has been watched for a moment.
+     */
+    public function view(string $slug): JsonResponse
     {
-        $query = Video::visible()->where('slug', $slug)->withCount('likes');
+        $this->countView(Video::visible()->where('slug', $slug)->select('id')->firstOrFail());
 
-        $video = $query->firstOrFail();
-        $video_id = $video->id;
-        $user_id = auth()->id();
-        $condition = ['user_id' => $user_id, 'video_id' => $video_id];
+        return Helper::ApiResponse('');
+    }
 
-        $video_reaction_query = VideoReaction::where($condition);
-        $video_reaction = $video_reaction_query->first();
-        $reaction = 'l'; // l = like
-        if ($video_reaction && $video_reaction?->reaction == 'l') {
-            $reaction = 'n'; // n = none
+    /**
+     * Record the view after the response has gone out, so nobody waits for it.
+     */
+    private function countView(Video $video): void
+    {
+        $userId = Helper::GetUserID();
+        $ip = request()->ip();
+
+        defer(fn () => $video->recordView($userId, $ip));
+    }
+
+    /**
+     * The viewer's own state for a video. Open to guests, and unlike
+     * videoDetail() it does not count a view.
+     */
+    public function engagement(string $slug): JsonResponse
+    {
+        $video = Video::visible()->where('slug', $slug)->withCount('likes')->firstOrFail();
+        $userId = Helper::GetUserID();
+
+        $reaction = null;
+        $isSaved = false;
+        if ($userId) {
+            $reaction = VideoReaction::where(['user_id' => $userId, 'video_id' => $video->id])->value('reaction');
+            $isSaved = UserPlayListVideo::where(['user_id' => $userId, 'video_id' => $video->id])->exists();
         }
 
-        VideoReaction::updateOrCreate($condition, ['reaction' => $reaction]);
-
         return Helper::ApiResponse('', [
-            'like' => $video_reaction_query->first()->reaction === 'l',
-            'dislike' => $video_reaction_query->first()->reaction === 'd',
-            'video_likes_count' => $query->first()->likes_count,
+            'id' => $video->id,
+            'like' => $reaction === 'l',
+            'dislike' => $reaction === 'd',
+            'video_likes_count' => (int) $video->likes_count,
+            'saved' => $isSaved,
         ]);
     }
 
-    public function dislike($slug)
+    public function like(string $slug): JsonResponse
     {
-        $query = Video::visible()->where('slug', $slug)->withCount('likes');
+        return $this->toggleReaction($slug, 'l');
+    }
 
-        $video = $query->firstOrFail();
-        $video_id = $video->id;
-        $user_id = auth()->id();
-        $condition = ['user_id' => $user_id, 'video_id' => $video_id];
+    public function dislike(string $slug): JsonResponse
+    {
+        return $this->toggleReaction($slug, 'd');
+    }
 
-        $video_reaction_query = VideoReaction::where($condition);
-        $video_reaction = $video_reaction_query->first();
-        $reaction = 'd'; // l = like
-        if ($video_reaction && $video_reaction?->reaction == 'd') {
-            $reaction = 'n'; // n = none
-        }
+    /**
+     * Give the video the reaction, or take it back if the user already gave it.
+     *
+     * @param  'l'|'d'  $reaction
+     */
+    private function toggleReaction(string $slug, string $reaction): JsonResponse
+    {
+        $video = Video::visible()->where('slug', $slug)->firstOrFail();
+        $condition = ['user_id' => auth()->id(), 'video_id' => $video->id];
 
-        VideoReaction::updateOrCreate($condition, ['reaction' => $reaction]);
+        $current = VideoReaction::where($condition)->value('reaction');
+        $new = $current === $reaction ? 'n' : $reaction; // n = none
+
+        VideoReaction::updateOrCreate($condition, ['reaction' => $new]);
 
         return Helper::ApiResponse('', [
-            'like' => $video_reaction_query->first()->reaction === 'l',
-            'dislike' => $video_reaction_query->first()->reaction === 'd',
-            'video_likes_count' => $query->first()->likes_count,
+            'like' => $new === 'l',
+            'dislike' => $new === 'd',
+            'video_likes_count' => $video->likes()->count(),
         ]);
     }
 }

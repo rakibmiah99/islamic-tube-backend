@@ -23,7 +23,8 @@ class FeedVideoResource extends JsonResource
             'provider' => $this->provider,
             'video_id' => $this->video_id,
             'category' => $this->category?->name,
-            'watch_count' => (int) $this->watch_counts_sum_watch_count,
+            'channel' => $this->channel?->only('id', 'name', 'thumbnail'),
+            'watch_count' => (int) $this->views_count,
             'published_at' => $this->published_at ? Carbon::parse($this->published_at)->toIso8601String() : null,
         ];
     }

@@ -20,7 +20,7 @@ class VideoResource extends JsonResource
             'thumbnail' => $this->thumbnail,
             'thumbnail_sm' => $this->thumbnail_sm ?? $this->thumbnail,
             'thumbnail_md' => $this->thumbnail_md ?? $this->thumbnail,
-            'watch_count' => (int) $this->watch_counts_sum_watch_count,
+            'watch_count' => (int) $this->views_count,
             'published_at' => $this->published_at,
         ];
     }

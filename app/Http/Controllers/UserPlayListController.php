@@ -30,7 +30,7 @@ class UserPlayListController extends Controller
             }]);
         }
 
-        $data = $query->get()->map(function ($playlist) use ($video_id) {
+        $data = $query->orderBy('id')->get()->map(function ($playlist) use ($video_id) {
             $new_data = [
                 'id' => $playlist->id,
                 'user_id' => $playlist->user_id,
@@ -121,13 +121,16 @@ class UserPlayListController extends Controller
         if ($playlist_video->where($condition)->exists()) {
             $playlist_video->where($condition)->delete();
 
-            return Helper::ApiResponse('video removed from list successfully!');
+            return Helper::ApiResponse('video removed from list successfully!', ['video_in_list' => false]);
         }
 
         try {
             $playlist_video->insert($condition);
 
-            return Helper::ApiResponse('video inserted in list successfully', $playlist_video->where($condition)->first());
+            return Helper::ApiResponse('video inserted in list successfully', [
+                ...$playlist_video->where($condition)->first()->toArray(),
+                'video_in_list' => true,
+            ]);
         } catch (\Exception $exception) {
             return Helper::ApiResponse('error', [], 500, false);
         }

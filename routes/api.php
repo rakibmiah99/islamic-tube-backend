@@ -3,6 +3,8 @@
 use App\Http\Controllers\AlQuranController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryController;
+use App\Http\Controllers\ChannelController;
+use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\QuranController;
 use App\Http\Controllers\UserPlayListController;
@@ -12,8 +14,14 @@ use Illuminate\Support\Facades\Route;
 Route::get('/videos', [VideoController::class, 'allVideos'])->name('all-videos');
 Route::get('/feed', [VideoController::class, 'feed']);
 Route::get('/categories', [CategoryController::class, 'index']);
+Route::get('/channels/{channel}', [ChannelController::class, 'show'])->whereNumber('channel');
+Route::get('/channels/{channel}/videos', [ChannelController::class, 'videos'])->whereNumber('channel');
+Route::get('/channels/{channel}/playlists', [ChannelController::class, 'playlists'])->whereNumber('channel');
+Route::get('/playlists/{playlist}/videos', [ChannelController::class, 'playlistVideos'])->whereNumber('playlist');
 Route::post('/search/{text}', [VideoController::class, 'search'])->name('search');
 Route::get('/video/{slug}', [VideoController::class, 'videoDetail'])->name('video-detail');
+Route::get('/video/{slug}/engagement', [VideoController::class, 'engagement']);
+Route::post('/video/{slug}/view', [VideoController::class, 'view']);
 Route::get('/video/{token}/more-related', [VideoController::class, 'moreRelatedVideos']);
 Route::get('/video/{token}/more-comments', [VideoController::class, 'loadMoreComment']);
 
@@ -27,6 +35,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('user')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
+
+        Route::get('/library/{list}', [LibraryController::class, 'index'])->whereIn('list', ['history', 'liked', 'saved', 'disliked']);
 
         Route::get('/playlist', [UserPlayListController::class, 'get']);
         Route::post('/playlist/create', [UserPlayListController::class, 'create']);

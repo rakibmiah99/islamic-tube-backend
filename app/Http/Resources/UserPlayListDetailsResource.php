@@ -18,7 +18,7 @@ class UserPlayListDetailsResource extends JsonResource
             'id' => $this->id,
             'name' => $this->name,
             'cover_image' => $this->cover_image,
-            'videos' => VideoResource::collection($this->videos()->visible()->withSum('watch_counts', 'watch_count')->get()),
+            'videos' => VideoResource::collection($this->videos()->visible()->get()),
         ];
     }
 }
