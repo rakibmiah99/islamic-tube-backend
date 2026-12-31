@@ -21,6 +21,7 @@ class VideoFeedRequest extends FormRequest
             'category' => ['nullable', 'string', 'max:255'],
             'search' => ['nullable', 'string', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
+            'seed' => ['nullable', 'integer', 'min:0', 'max:2147483647'],
         ];
     }
 }

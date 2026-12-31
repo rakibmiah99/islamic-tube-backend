@@ -53,9 +53,10 @@ class Video extends Model
 
     /**
      * Count a view of this video, once a day for each viewer: the user when
-     * logged in, otherwise the IP address. Also notes it in the user's history.
+     * logged in, otherwise the IP address. Also notes it in the user's history,
+     * and under $watcher for recommending the feed.
      */
-    public function recordView(?int $userId, string $ip): void
+    public function recordView(?int $userId, string $ip, ?string $watcher = null): void
     {
         $viewer = $userId ? "user:{$userId}" : $ip;
 
@@ -77,6 +78,14 @@ class Video extends Model
             }
         });
 
+        if ($watcher) {
+            DB::table('watched_videos')->upsert(
+                ['viewer' => $watcher, 'video_id' => $this->id, 'watched_at' => now()],
+                ['viewer', 'video_id'],
+                ['watched_at'],
+            );
+        }
+
         if ($userId) {
             UserVideoWatchHistory::updateOrCreate(
                 ['user_id' => $userId, 'video_id' => $this->id],
@@ -88,6 +97,19 @@ class Video extends Model
     /**
      * Leave out videos this IP address has already been shown.
      */
+    /**
+     * Keep the longest time this viewer has played the video in one sitting.
+     */
+    public function recordProgress(string $watcher, int $watched, int $duration): void
+    {
+        $key = ['viewer' => $watcher, 'video_id' => $this->id];
+        DB::table('watched_videos')->insertOrIgnore([...$key, 'watched_at' => now()]);
+
+        DB::table('watched_videos')->where($key)
+            ->where(fn (QueryBuilder $query) => $query->whereNull('watched_seconds')->orWhere('watched_seconds', '<', $watched))
+            ->update(['watched_seconds' => $watched, 'duration_seconds' => $duration]);
+    }
+
     public function scopeWatchControl(Builder $query): Builder
     {
         $ip = request()->ip();

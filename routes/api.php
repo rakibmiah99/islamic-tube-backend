@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\Route;
 Route::get('/videos', [VideoController::class, 'allVideos'])->name('all-videos');
 Route::get('/feed', [VideoController::class, 'feed']);
 Route::get('/categories', [CategoryController::class, 'index']);
+Route::get('/recent', [VideoController::class, 'recent']);
 Route::get('/channels/{channel}', [ChannelController::class, 'show'])->whereNumber('channel');
 Route::get('/channels/{channel}/videos', [ChannelController::class, 'videos'])->whereNumber('channel');
 Route::get('/channels/{channel}/playlists', [ChannelController::class, 'playlists'])->whereNumber('channel');
@@ -22,6 +23,8 @@ Route::post('/search/{text}', [VideoController::class, 'search'])->name('search'
 Route::get('/video/{slug}', [VideoController::class, 'videoDetail'])->name('video-detail');
 Route::get('/video/{slug}/engagement', [VideoController::class, 'engagement']);
 Route::post('/video/{slug}/view', [VideoController::class, 'view']);
+Route::post('/video/{slug}/progress', [VideoController::class, 'progress']);
+Route::get('/video/{slug}/related', [VideoController::class, 'related']);
 Route::get('/video/{token}/more-related', [VideoController::class, 'moreRelatedVideos']);
 Route::get('/video/{token}/more-comments', [VideoController::class, 'loadMoreComment']);
 

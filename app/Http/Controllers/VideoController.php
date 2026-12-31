@@ -13,9 +13,13 @@ use App\Models\Comment;
 use App\Models\UserPlayListVideo;
 use App\Models\Video;
 use App\Models\VideoReaction;
+use App\Utils\FeedRanker;
 use App\Utils\Helper;
+use App\Utils\Viewer;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class VideoController extends Controller
 {
@@ -50,28 +54,58 @@ class VideoController extends Controller
         ]);
     }
 
+    private const FEED_PAGE_SIZE = 24;
+
     /**
-     * The app's feed, newest first. Unlike allVideos() it does not skip videos
-     * the visitor has already been shown, so categories and reloads stay complete.
+     * The app's feed. With a "seed" it is recommended for the viewer, a new
+     * order for each seed; without one, or when searching, it is newest first.
      */
-    public function feed(VideoFeedRequest $request): JsonResponse
+    public function feed(VideoFeedRequest $request, FeedRanker $ranker): JsonResponse
     {
-        $query = Video::visible()->with(['category', 'channel']);
+        $query = Video::visible();
 
         if ($slug = $request->validated('category')) {
             $category = Category::where('slug', $slug)->firstOrFail();
             $query->whereIn('category_id', $category->selfAndDescendantIds());
         }
 
+        $seed = $request->validated('seed');
+
         if ($search = $request->validated('search')) {
             $query->whereLike('title', '%'.$search.'%');
+        } elseif ($seed !== null) {
+            return $this->recommendedFeed($request, $ranker, $query, (int) $seed);
         }
 
-        $videos = $query->orderByDesc('published_at')->orderByDesc('id')->simplePaginate(24);
+        $videos = $query->with(['category', 'channel'])
+            ->orderByDesc('published_at')->orderByDesc('id')
+            ->simplePaginate(self::FEED_PAGE_SIZE);
 
         return Helper::ApiResponse('', [
             'data' => FeedVideoResource::collection($videos->items()),
             'next_page' => $videos->hasMorePages() ? $videos->currentPage() + 1 : null,
+        ]);
+    }
+
+    /**
+     * @param  Builder<Video>  $candidates
+     */
+    private function recommendedFeed(VideoFeedRequest $request, FeedRanker $ranker, Builder $candidates, int $seed): JsonResponse
+    {
+        $viewerKeys = Viewer::keys($request);
+        $page = (int) ($request->validated('page') ?? 1);
+        $order = $ranker->order($candidates, $viewerKeys, $seed, (string) $request->validated('category'));
+        $ids = array_slice($order, ($page - 1) * self::FEED_PAGE_SIZE, self::FEED_PAGE_SIZE);
+
+        $videos = Video::visible()->with(['category', 'channel'])->whereIn('id', $ids)->get()
+            ->sortBy(fn (Video $video) => array_search($video->id, $ids))
+            ->values();
+
+        defer(fn () => $ranker->markShown($viewerKeys, $ids));
+
+        return Helper::ApiResponse('', [
+            'data' => FeedVideoResource::collection($videos),
+            'next_page' => count($order) > $page * self::FEED_PAGE_SIZE ? $page + 1 : null,
         ]);
     }
 
@@ -205,14 +239,80 @@ class VideoController extends Controller
     }
 
     /**
+     * Sent by the app as a video plays: how long it has played, of how long.
+     */
+    public function progress(string $slug, Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'watched' => ['required', 'integer', 'min:1', 'max:86400'],
+            'duration' => ['required', 'integer', 'min:1', 'max:86400'],
+        ]);
+        $video = Video::visible()->where('slug', $slug)->select('id')->firstOrFail();
+        $viewer = Viewer::keys($request)[0] ?? null;
+
+        if ($viewer) {
+            $watched = min((int) $data['watched'], (int) $data['duration']);
+            defer(fn () => $video->recordProgress($viewer, $watched, (int) $data['duration']));
+        }
+
+        return Helper::ApiResponse('');
+    }
+
+    /**
+     * The viewer's last watched videos, guests included, each with the share
+     * of it that was played, when known.
+     */
+    public function recent(Request $request): JsonResponse
+    {
+        // One viewer can be a user and a device, so a video may be there twice.
+        $latest = DB::table('watched_videos')
+            ->select('video_id')
+            ->selectRaw('max(watched_at) as last_watched_at')
+            ->selectRaw('max(watched_seconds * 1.0 / nullif(duration_seconds, 0)) as progress')
+            ->whereIn('viewer', Viewer::keys($request))
+            ->groupBy('video_id');
+
+        $videos = Video::visible()->with(['category', 'channel'])
+            ->select('videos.*', 'recent.progress')
+            ->joinSub($latest, 'recent', 'recent.video_id', '=', 'videos.id')
+            ->orderByDesc('recent.last_watched_at')
+            ->orderByDesc('videos.id')
+            ->limit(15)
+            ->get();
+
+        return Helper::ApiResponse('', [
+            'data' => $videos->map(fn (Video $video) => [
+                ...FeedVideoResource::make($video)->resolve($request),
+                'progress' => $video->progress === null ? null : round((float) $video->progress, 3),
+            ]),
+        ]);
+    }
+
+    /**
+     * What to offer under the video that is playing.
+     */
+    public function related(string $slug, Request $request, FeedRanker $ranker): JsonResponse
+    {
+        $video = Video::visible()->where('slug', $slug)->firstOrFail();
+        $ids = $ranker->related($video, Viewer::keys($request));
+
+        $videos = Video::visible()->with(['category', 'channel'])->whereIn('id', $ids)->get()
+            ->sortBy(fn (Video $video) => array_search($video->id, $ids))
+            ->values();
+
+        return Helper::ApiResponse('', ['data' => FeedVideoResource::collection($videos)]);
+    }
+
+    /**
      * Record the view after the response has gone out, so nobody waits for it.
      */
     private function countView(Video $video): void
     {
         $userId = Helper::GetUserID();
         $ip = request()->ip();
+        $viewer = Viewer::keys(request())[0] ?? null;
 
-        defer(fn () => $video->recordView($userId, $ip));
+        defer(fn () => $video->recordView($userId, $ip, $viewer));
     }
 
     /**
