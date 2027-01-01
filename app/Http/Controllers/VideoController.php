@@ -63,6 +63,11 @@ class VideoController extends Controller
     public function feed(VideoFeedRequest $request, FeedRanker $ranker): JsonResponse
     {
         $query = Video::visible();
+        $interests = Helper::GetUser()?->interestCategoryIds();
+
+        if ($interests !== null) {
+            $query->whereIn('category_id', $interests);
+        }
 
         if ($slug = $request->validated('category')) {
             $category = Category::where('slug', $slug)->firstOrFail();
@@ -74,7 +79,10 @@ class VideoController extends Controller
         if ($search = $request->validated('search')) {
             $query->whereLike('title', '%'.$search.'%');
         } elseif ($seed !== null) {
-            return $this->recommendedFeed($request, $ranker, $query, (int) $seed);
+            // Part of the cache key, so a new choice is not served an old order.
+            $filter = $request->validated('category').':'.implode(',', $interests ?? []);
+
+            return $this->recommendedFeed($request, $ranker, $query, (int) $seed, $filter);
         }
 
         $videos = $query->with(['category', 'channel'])
@@ -90,11 +98,11 @@ class VideoController extends Controller
     /**
      * @param  Builder<Video>  $candidates
      */
-    private function recommendedFeed(VideoFeedRequest $request, FeedRanker $ranker, Builder $candidates, int $seed): JsonResponse
+    private function recommendedFeed(VideoFeedRequest $request, FeedRanker $ranker, Builder $candidates, int $seed, string $filter): JsonResponse
     {
         $viewerKeys = Viewer::keys($request);
         $page = (int) ($request->validated('page') ?? 1);
-        $order = $ranker->order($candidates, $viewerKeys, $seed, (string) $request->validated('category'));
+        $order = $ranker->order($candidates, $viewerKeys, $seed, $filter);
         $ids = array_slice($order, ($page - 1) * self::FEED_PAGE_SIZE, self::FEED_PAGE_SIZE);
 
         $videos = Video::visible()->with(['category', 'channel'])->whereIn('id', $ids)->get()
@@ -294,7 +302,14 @@ class VideoController extends Controller
     public function related(string $slug, Request $request, FeedRanker $ranker): JsonResponse
     {
         $video = Video::visible()->where('slug', $slug)->firstOrFail();
-        $ids = $ranker->related($video, Viewer::keys($request));
+        $candidates = Video::visible();
+        $interests = Helper::GetUser()?->interestCategoryIds();
+
+        if ($interests !== null) {
+            $candidates->whereIn('category_id', $interests);
+        }
+
+        $ids = $ranker->related($video, Viewer::keys($request), $candidates);
 
         $videos = Video::visible()->with(['category', 'channel'])->whereIn('id', $ids)->get()
             ->sortBy(fn (Video $video) => array_search($video->id, $ids))

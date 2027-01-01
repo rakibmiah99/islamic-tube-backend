@@ -7,6 +7,7 @@ use App\Http\Requests\UserPlayListRequest;
 use App\Http\Resources\UserPlayListDetailsResource;
 use App\Models\UserPlayList;
 use App\Models\UserPlayListVideo;
+use App\Models\Video;
 use App\Utils\Helper;
 use Illuminate\Support\Facades\DB;
 
@@ -25,9 +26,17 @@ class UserPlayListController extends Controller
                 }
             }]);
         } else {
-            $query->withCount(['play_list_videos as total_videos' => function ($query) {
-                $query->whereRelation('video', 'is_hidden', false);
-            }]);
+            $cover = Video::visible()
+                ->selectRaw('coalesce(videos.thumbnail_md, videos.thumbnail)')
+                ->join('user_play_list_videos', 'user_play_list_videos.video_id', '=', 'videos.id')
+                ->whereColumn('user_play_list_videos.user_play_list_id', 'user_play_lists.id')
+                ->orderByDesc('user_play_list_videos.id')
+                ->limit(1);
+
+            $query->select('user_play_lists.*')->addSelect(['cover' => $cover])
+                ->withCount(['play_list_videos as total_videos' => function ($query) {
+                    $query->whereRelation('video', 'is_hidden', false);
+                }]);
         }
 
         $data = $query->orderBy('id')->get()->map(function ($playlist) use ($video_id) {
@@ -41,7 +50,7 @@ class UserPlayListController extends Controller
                 $is_in_list = (bool) $playlist->play_list_videos->isNotEmpty();
                 $new_data['video_in_list'] = $is_in_list;
             } else {
-                $new_data['thumbnail'] = $playlist->videos()->visible()->first()?->thumbnail;
+                $new_data['thumbnail'] = $playlist->cover;
                 $new_data['total_videos'] = $playlist->total_videos;
             }
 

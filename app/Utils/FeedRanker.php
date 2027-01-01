@@ -70,11 +70,12 @@ class FeedRanker
      * shared playlist, then what the viewer is into. Watched ones drop down.
      *
      * @param  list<string>  $viewerKeys
+     * @param  Builder<Video>  $candidates  what may be offered
      * @return list<int>
      */
-    public function related(Video $current, array $viewerKeys, int $limit = 20): array
+    public function related(Video $current, array $viewerKeys, Builder $candidates, int $limit = 20): array
     {
-        $catalogue = $this->catalogue(Video::visible());
+        $catalogue = $this->catalogue($candidates);
         $viewer = $this->viewer($viewerKeys, $catalogue);
         $alike = $catalogue['titles']->to([$current->id => 1]);
         $currentPlaylists = $catalogue['playlists']->get($current->id, []);

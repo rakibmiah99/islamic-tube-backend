@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Resources\FeedVideoResource;
+use App\Models\UserPlayList;
 use App\Models\Video;
 use App\Utils\Helper;
 use Illuminate\Database\Eloquent\Builder;
@@ -26,6 +27,44 @@ class LibraryController extends Controller
             'history' => $this->watched($query, $userId),
         };
 
+        return $this->videoPage($query);
+    }
+
+    /**
+     * The videos of one of the user's playlists, last saved first.
+     */
+    public function playlist(int $id): JsonResponse
+    {
+        $playlist = $this->ownPlaylist($id);
+
+        $query = Video::visible()->with(['category', 'channel'])->select('videos.*')
+            ->join('user_play_list_videos as saved', 'saved.video_id', '=', 'videos.id')
+            ->where('saved.user_play_list_id', $playlist->id)
+            ->orderByDesc('saved.id');
+
+        return $this->videoPage($query);
+    }
+
+    /**
+     * Unlike the add-video toggle this only ever removes, so asking twice
+     * cannot put the video back.
+     */
+    public function removeFromPlaylist(int $id, string $slug): JsonResponse
+    {
+        $playlist = $this->ownPlaylist($id);
+        $video = Video::where('slug', $slug)->firstOrFail();
+        $playlist->play_list_videos()->where('video_id', $video->id)->delete();
+
+        return Helper::ApiResponse('video removed from list successfully!');
+    }
+
+    private function ownPlaylist(int $id): UserPlayList
+    {
+        return UserPlayList::where('user_id', auth()->id())->findOrFail($id);
+    }
+
+    private function videoPage(Builder $query): JsonResponse
+    {
         $videos = $query->simplePaginate(24);
 
         return Helper::ApiResponse('', [

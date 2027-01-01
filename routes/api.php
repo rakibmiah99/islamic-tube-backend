@@ -4,6 +4,7 @@ use App\Http\Controllers\AlQuranController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\ChannelController;
+use App\Http\Controllers\InterestController;
 use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\QuranController;
@@ -39,6 +40,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
 
+        Route::get('/interests', [InterestController::class, 'show']);
+        Route::post('/interests', [InterestController::class, 'update']);
+
+        Route::get('/library/playlists/{id}', [LibraryController::class, 'playlist'])->whereNumber('id');
+        Route::post('/library/playlists/{id}/remove/{slug}', [LibraryController::class, 'removeFromPlaylist'])->whereNumber('id');
         Route::get('/library/{list}', [LibraryController::class, 'index'])->whereIn('list', ['history', 'liked', 'saved', 'disliked']);
 
         Route::get('/playlist', [UserPlayListController::class, 'get']);
