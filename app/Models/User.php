@@ -47,6 +47,16 @@ class User extends Authenticatable
     }
 
     /**
+     * The channels the user follows.
+     *
+     * @return BelongsToMany<YoutubeChannel, $this>
+     */
+    public function subscriptions(): BelongsToMany
+    {
+        return $this->belongsToMany(YoutubeChannel::class, 'channel_subscriptions');
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

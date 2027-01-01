@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\VideoCategoryRequest;
+use App\Http\Requests\Admin\VideoChannelRequest;
 use App\Http\Requests\Admin\VideoLinkRequest;
 use App\Http\Requests\Admin\VideoRequest;
 use App\Models\Category;
@@ -11,6 +12,8 @@ use App\Models\Video;
 use App\Models\YoutubeChannel;
 use App\Models\YoutubePlayList;
 use App\Utils\YoutubeImporter;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -20,12 +23,46 @@ class VideoController extends Controller
 {
     /**
      * The "category" query is a category ID, "none" for videos without one, or empty for all.
-     * The "search" query matches any part of the title. "channel" and "playlist" are
-     * IDs, and narrow the list to videos imported from those playlists.
+     * The "search" query matches any part of the title. "channel" and "playlist" are IDs.
      */
     public function index(Request $request): View
     {
         $categories = Category::tree();
+        [$query, $filters] = $this->filtered($request, $categories);
+
+        return view('admin.videos.index', [
+            ...$filters,
+            'categories' => $categories,
+            'channels' => YoutubeChannel::orderBy('name')->get(),
+            'videos' => $query->with('channel')->paginate(20)->withQueryString(),
+        ]);
+    }
+
+    public function updateChannel(VideoChannelRequest $request): RedirectResponse
+    {
+        $channelId = $request->integer('channel_id') ?: null;
+
+        $query = $request->boolean('all_matching')
+            ? $this->filtered($request, Category::tree())[0]->reorder()
+            : Video::whereKey($request->validated('video_ids'));
+
+        $moved = $query->update(['youtube_channel_id' => $channelId]);
+        $name = YoutubeChannel::find($channelId)?->name;
+
+        return back()->with('success', $name
+            ? "{$moved} video(s) moved to {$name}."
+            : "{$moved} video(s) taken out of their channel.");
+    }
+
+    /**
+     * The videos the list's filters pick, and the filters as they were understood.
+     * The channel filter is sent as "channel".
+     *
+     * @param  Collection<int, Category>  $categories
+     * @return array{0: Builder<Video>, 1: array<string, mixed>}
+     */
+    private function filtered(Request $request, Collection $categories): array
+    {
         $filter = $request->string('category')->value();
         $search = $request->string('search')->trim()->value();
         $query = Video::latest('id');
@@ -46,7 +83,7 @@ class VideoController extends Controller
         if ($playlistId) {
             $query->whereHas('youtubePlayLists', fn ($query) => $query->where('youtube_play_lists.id', $playlistId));
         } elseif ($channelId) {
-            $query->whereHas('youtubePlayLists', fn ($query) => $query->where('youtube_channel_id', $channelId));
+            $query->where('youtube_channel_id', $channelId);
         }
 
         if ($filter === 'none') {
@@ -58,16 +95,7 @@ class VideoController extends Controller
             $query->whereIn('category_id', $category->selfAndDescendantIds($categories));
         }
 
-        return view('admin.videos.index', [
-            'categories' => $categories,
-            'filter' => $filter,
-            'search' => $search,
-            'channels' => YoutubeChannel::orderBy('name')->get(),
-            'channelId' => $channelId,
-            'playlists' => $playlists,
-            'playlistId' => $playlistId,
-            'videos' => $query->paginate(20)->withQueryString(),
-        ]);
+        return [$query, compact('filter', 'search', 'channelId', 'playlists', 'playlistId')];
     }
 
     public function import(VideoLinkRequest $request, YoutubeImporter $youtube): RedirectResponse
@@ -97,7 +125,11 @@ class VideoController extends Controller
 
     public function edit(Video $video): View
     {
-        return view('admin.videos.edit', ['video' => $video, 'categories' => Category::tree()]);
+        return view('admin.videos.edit', [
+            'video' => $video,
+            'categories' => Category::tree(),
+            'channels' => YoutubeChannel::orderBy('name')->get(),
+        ]);
     }
 
     public function update(VideoRequest $request, Video $video): RedirectResponse

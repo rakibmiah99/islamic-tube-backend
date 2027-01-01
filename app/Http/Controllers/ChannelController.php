@@ -26,6 +26,8 @@ class ChannelController extends Controller
             'description' => $channel->description,
             'videos_count' => Video::visible()->where('youtube_channel_id', $channel->id)->count(),
             'playlists_count' => $this->playlistsOf($channel)->count(),
+            'subscribers_count' => $channel->subscribers()->count(),
+            'subscribed' => $channel->subscribers()->whereKey(Helper::GetUser()?->id)->exists(),
         ]);
     }
 

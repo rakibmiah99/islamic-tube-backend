@@ -40,6 +40,12 @@
                     </a>
                 </li>
                 <li>
+                    <a href="{{ route('admin.channels.index') }}">
+                        <i data-feather="tv"></i>
+                        <span> Channels </span>
+                    </a>
+                </li>
+                <li>
                     <a href="{{ route('admin.videos.index') }}">
                         <i data-feather="video"></i>
                         <span> Videos </span>

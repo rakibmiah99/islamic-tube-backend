@@ -17,7 +17,7 @@ class RefreshYoutubeChannels extends Command
     {
         $status = self::SUCCESS;
 
-        foreach (YoutubeChannel::orderBy('id')->get() as $channel) {
+        foreach (YoutubeChannel::fromYoutube()->orderBy('id')->get() as $channel) {
             try {
                 $youtube->refreshChannel($channel);
                 $this->info("Refreshed {$channel->name}.");

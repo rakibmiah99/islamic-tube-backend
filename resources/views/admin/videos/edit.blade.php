@@ -45,6 +45,16 @@
                         @include('admin.partials.category-select', ['selected' => (int) old('category_id', $video->category_id) ?: null])
                     </div>
 
+                    <div class="form-group">
+                        <label for="youtube_channel_id">Channel</label>
+                        <select id="youtube_channel_id" name="youtube_channel_id" class="form-control @error('youtube_channel_id') is-invalid @enderror">
+                            <option value="">No channel</option>
+                            @foreach ($channels as $channel)
+                                <option value="{{ $channel->id }}" @selected((int) old('youtube_channel_id', $video->youtube_channel_id) === $channel->id)>{{ $channel->name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
                     <button type="submit" class="btn btn-primary">Save</button>
                     <a href="{{ route('admin.videos.index') }}" class="btn btn-light">Cancel</a>
                 </form>

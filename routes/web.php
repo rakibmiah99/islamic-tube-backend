@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\Admin\CategoryController;
+use App\Http\Controllers\Admin\ChannelController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\QuranController;
 use App\Http\Controllers\Admin\RegisterController;
@@ -52,6 +53,8 @@ Route::prefix('admin')->name('admin.')->group(function () {
             Route::get('/comments', 'comments')->name('comments');
             Route::delete('/comments/{comment}', 'destroyComment')->name('comments.destroy');
         });
+        Route::resource('channels', ChannelController::class)->except('show')->whereNumber('channel');
+        Route::patch('/videos/channel', [VideoController::class, 'updateChannel'])->name('videos.channel');
         Route::resource('categories', CategoryController::class)->except('show')->whereNumber('category');
         Route::patch('/categories/{category}/parent', [CategoryController::class, 'updateParent'])->whereNumber('category')->name('categories.parent');
 

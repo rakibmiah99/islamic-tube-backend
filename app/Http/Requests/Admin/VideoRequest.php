@@ -27,6 +27,7 @@ class VideoRequest extends FormRequest
             'thumbnail' => ['required', 'url:http,https', 'max:2000'],
             'published_at' => ['nullable', 'date'],
             'category_id' => ['nullable', 'integer', 'exists:categories,id'],
+            'youtube_channel_id' => ['nullable', 'integer', 'exists:youtube_channels,id'],
         ];
     }
 

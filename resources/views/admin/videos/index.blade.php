@@ -66,13 +66,40 @@
 @error('category_id')
     <div class="alert alert-danger" role="alert">{{ $message }}</div>
 @enderror
+@error('video_ids')
+    <div class="alert alert-danger" role="alert">{{ $message }}</div>
+@enderror
 
 <div class="card">
     <div class="card-body">
+        <form id="channel-form" action="{{ route('admin.videos.channel') }}" method="POST" class="form-inline mb-3"
+            onsubmit="return !this.all_matching.checked || confirm('Move all {{ $videos->total() }} matching video(s)?')">
+            @csrf
+            @method('PATCH')
+            <input type="hidden" name="search" value="{{ $search }}">
+            <input type="hidden" name="category" value="{{ $filter }}">
+            <input type="hidden" name="channel" value="{{ $channelId }}">
+            <input type="hidden" name="playlist" value="{{ $playlistId }}">
+            <label for="move-channel" class="mr-2">Move to channel</label>
+            <select id="move-channel" name="channel_id" class="form-control form-control-sm mr-2">
+                <option value="">No channel</option>
+                @foreach ($channels as $channel)
+                    <option value="{{ $channel->id }}">{{ $channel->name }}</option>
+                @endforeach
+            </select>
+            <div class="form-check mr-2">
+                <input type="checkbox" class="form-check-input" id="all-matching" name="all_matching" value="1">
+                <label class="form-check-label" for="all-matching">All {{ number_format($videos->total()) }} matching video(s), not only the ticked ones</label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-primary">Move</button>
+        </form>
+
         <div class="table-responsive">
             <table class="table table-hover mb-0">
                 <thead>
                     <tr>
+                        <th><input type="checkbox" aria-label="Tick all on this page"
+                            onclick="document.querySelectorAll('[name=\'video_ids[]\']').forEach(box => box.checked = this.checked)"></th>
                         <th>Thumbnail</th>
                         <th>Title</th>
                         <th>Category</th>
@@ -84,6 +111,7 @@
                 <tbody>
                     @forelse ($videos as $video)
                         <tr>
+                            <td><input type="checkbox" name="video_ids[]" value="{{ $video->id }}" form="channel-form" aria-label="Tick {{ $video->title }}"></td>
                             <td><img src="{{ $video->thumbnail_sm ?? $video->thumbnail }}" alt="" width="100" class="rounded" loading="lazy"></td>
                             <td>
                                 @if ($video->provider === 'youtube' && $video->video_id)
@@ -93,6 +121,9 @@
                                 @endif
                                 @if ($video->is_hidden)
                                     <span class="badge badge-warning ml-1">Hidden</span>
+                                @endif
+                                @if ($video->channel)
+                                    <div class="small text-muted">{{ $video->channel->name }}</div>
                                 @endif
                             </td>
                             <td>
@@ -108,7 +139,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="6" class="text-center text-muted">No videos found.</td>
+                            <td colspan="7" class="text-center text-muted">No videos found.</td>
                         </tr>
                     @endforelse
                 </tbody>

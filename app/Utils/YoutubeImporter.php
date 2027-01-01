@@ -203,7 +203,8 @@ class YoutubeImporter
             'provider' => 'youtube',
             'published_at' => date('Y-m-d H:i:s', strtotime($this->videoSnippet($videoId)['publishedAt'])),
             'category_id' => $categoryId,
-            'youtube_channel_id' => YoutubeChannel::where('channel_id', $this->videoSnippet($videoId)['channelId'] ?? null)->value('id'),
+            // Never null here: that would match a channel made in the admin panel.
+            'youtube_channel_id' => YoutubeChannel::where('channel_id', $this->videoSnippet($videoId)['channelId'] ?? '')->value('id'),
         ])->save();
 
         return ['video' => $video, 'created' => true];

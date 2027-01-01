@@ -24,7 +24,7 @@ class YoutubeSeeder extends Seeder
         YoutubeChannel::insert($channels);
 
         $youtube = new YoutubeImporter;
-        YoutubeChannel::where('is_finished', false)->get()->each(fn (YoutubeChannel $channel) => $youtube->importPlaylists($channel));
+        YoutubeChannel::fromYoutube()->where('is_finished', false)->get()->each(fn (YoutubeChannel $channel) => $youtube->importPlaylists($channel));
         YoutubePlayList::where('is_finished', false)->get()->each(fn (YoutubePlayList $playlist) => $youtube->importVideos($playlist));
     }
 }

@@ -8,6 +8,7 @@ use App\Http\Controllers\InterestController;
 use App\Http\Controllers\LibraryController;
 use App\Http\Controllers\PasswordResetController;
 use App\Http\Controllers\QuranController;
+use App\Http\Controllers\SubscriptionController;
 use App\Http\Controllers\UserPlayListController;
 use App\Http\Controllers\VideoController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,10 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/me', [AuthController::class, 'me']);
         Route::post('/logout', [AuthController::class, 'logout']);
 
+        Route::get('/subscriptions', [SubscriptionController::class, 'index']);
+        Route::get('/subscriptions/videos', [SubscriptionController::class, 'videos']);
+        Route::post('/channels/{channel}/subscribe', [SubscriptionController::class, 'store'])->whereNumber('channel');
+        Route::post('/channels/{channel}/unsubscribe', [SubscriptionController::class, 'destroy'])->whereNumber('channel');
         Route::get('/interests', [InterestController::class, 'show']);
         Route::post('/interests', [InterestController::class, 'update']);
 

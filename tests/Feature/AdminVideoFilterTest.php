@@ -23,7 +23,9 @@ beforeEach(function () {
     $this->third = $playlist('Beta', 'Stories');
 
     foreach (['first', 'second', 'third'] as $key) {
-        $this->{$key}->videos()->attach(Video::factory()->create(['title' => "Video in {$key}"]));
+        $video = Video::factory()->create(['title' => "Video in {$key}"]);
+        $video->forceFill(['youtube_channel_id' => $this->{$key}->youtube_channel_id])->save();
+        $this->{$key}->videos()->attach($video);
     }
 
     Video::factory()->create(['title' => 'Single Video']);

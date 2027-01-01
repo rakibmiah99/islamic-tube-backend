@@ -30,7 +30,7 @@ class YoutubeController extends Controller
             ->pluck('total', 'youtube_channel_id');
 
         return view('admin.youtube.index', [
-            'channels' => YoutubeChannel::orderBy('name')->get(),
+            'channels' => YoutubeChannel::fromYoutube()->orderBy('name')->get(),
             'playlistTotals' => $playlistTotals,
             'videoCount' => Video::where('provider', 'youtube')->count(),
         ]);
@@ -38,6 +38,8 @@ class YoutubeController extends Controller
 
     public function showChannel(YoutubeChannel $channel): View
     {
+        abort_if($channel->isCustom(), 404);
+
         $playlists = YoutubePlayList::where('youtube_channel_id', $channel->id);
 
         return view('admin.youtube.channel', [
@@ -67,6 +69,8 @@ class YoutubeController extends Controller
 
     public function destroyChannel(YoutubeChannel $channel): RedirectResponse
     {
+        abort_if($channel->isCustom(), 404);
+
         DB::transaction(function () use ($channel) {
             YoutubePlayList::where('youtube_channel_id', $channel->id)->delete();
             $channel->delete();
@@ -77,6 +81,8 @@ class YoutubeController extends Controller
 
     public function syncChannel(YoutubeChannel $channel): RedirectResponse
     {
+        abort_if($channel->isCustom(), 404);
+
         set_time_limit(300);
 
         try {
@@ -117,6 +123,8 @@ class YoutubeController extends Controller
 
     public function importPending(VideoCategoryRequest $request, YoutubeChannel $channel): RedirectResponse
     {
+        abort_if($channel->isCustom(), 404);
+
         set_time_limit(300);
 
         $added = 0;
